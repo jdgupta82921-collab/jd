@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// Scene, Camera, Renderer
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb); // Natural sky blue
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+hemiLight.position.set(0, 20, 0);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+dirLight.position.set(-5, 10, 5);
+scene.add(dirLight);
+
+// Ground / Road
+const roadGeometry = new THREE.BoxGeometry(10, 0.1, 500);
+const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+const road = new THREE.Mesh(roadGeometry, roadMaterial);
+road.position.z = -250;
+scene.add(road);
+
+// Brown ground on sides
+const groundGeometry = new THREE.BoxGeometry(50, 0.1, 500);
+const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+ground.position.z = -250;
+ground.position.y = -0.05;
+scene.add(ground);
+
+// Road center white line
+for(let i=-250; i<250; i+=5){
+    const lineGeom = new THREE.BoxGeometry(0.2, 0.05, 2);
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const line = new THREE.Mesh(lineGeom, lineMat);
+    line.position.z = i;
+    line.position.y = 0.06;
+    scene.add(line);
+}
+
+// Trees & Houses (same as before)
+function createTree(x, z){
+    const trunk = new THREE.CylinderGeometry(0.2, 0.2, 1);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+    const trunkMesh = new THREE.Mesh(trunk, trunkMat);
+    trunkMesh.position.set(x, 0.5, z);
+    
+    const leaves = new THREE.ConeGeometry(0.7, 1.5, 8);
+    const leavesMat = new THREE.MeshStandardMaterial({ color: 0x00ff00 });
+    const leavesMesh = new THREE.Mesh(leaves, leavesMat);
+    leavesMesh.position.set(x, 1.75, z);
+    
+    scene.add(trunkMesh);
+    scene.add(leavesMesh);
+}
+
+function createHouse(x, z){
+    const base = new THREE.BoxGeometry(2, 1.5, 2);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0xffcc00 });
+    const baseMesh = new THREE.Mesh(base, baseMat);
+    baseMesh.position.set(x, 0.75, z);
+    
+    const roof = new THREE.ConeGeometry(1.5, 1, 4);
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+    const roofMesh = new THREE.Mesh(roof, roofMat);
+    roofMesh.position.set(x, 2.25, z);
+    
+    scene.add(baseMesh);
+    scene.add(roofMesh);
+}
+
+for(let z=-200; z<200; z+=20){
+    createTree(-7, z);
+    createTree(7, z);
+    createHouse(-12, z);
+    createHouse(12, z);
+}
+
+// Car Loader
+let car;
+const loader = new GLTFLoader();
+loader.load('car_model.gltf', (gltf) => {
+    car = gltf.scene;
+    car.scale.set(0.5, 0.5, 0.5);
+    car.position.set(0, 0.5, 0);
+    // Initially hidden until game starts
+    car.visible = false;
+    scene.add(car);
+});
+
+// AI Tricker
+const aiTrickerGeometry = new THREE.BoxGeometry(1,1,2);
+const aiTrickerMaterial = new THREE.MeshStandardMaterial({ color: 0xff00ff }); // different color
+const aiTricker = new THREE.Mesh(aiTrickerGeometry, aiTrickerMaterial);
+aiTricker.position.set(2, 0.5, -50);
+aiTricker.visible = false;
+scene.add(aiTricker);
+
+// Smooth Controls
+const keys = {};
+document.addEventListener('keydown', e => keys[e.key] = true);
+document.addEventListener('keyup', e => keys[e.key] = false);
+
+let speedX = 0;
+
+// Game State
+let gameStarted = false;
+
+// Start Button
+const startBtn = document.createElement('button');
+startBtn.innerText = "Start Game";
+startBtn.style.position = 'absolute';
+startBtn.style.top = '50%';
+startBtn.style.left = '50%';
+startBtn.style.transform = 'translate(-50%, -50%)';
+startBtn.style.padding = '20px 40px';
+startBtn.style.fontSize = '24px';
+document.body.appendChild(startBtn);
+
+startBtn.onclick = () => {
+    gameStarted = true;
+    car.visible = true;
+    aiTricker.visible = true;
+    startBtn.style.display = 'none';
+};
+
+// Animate
+function animate(){
+    requestAnimationFrame(animate);
+
+    if(gameStarted && car){
+        // Smooth Left-Right
+        if(keys['ArrowLeft']) speedX -= 0.02;
+        else if(keys['ArrowRight']) speedX += 0.02;
+        else speedX *= 0.9; // damping for smooth stop
+        
+        car.position.x += speedX;
+        car.position.x = Math.max(-4.5, Math.min(4.5, car.position.x));
+
+        // Forward movement
+        car.position.z -= 0.5;
+        camera.position.z = car.position.z + 5;
+        camera.position.y = car.position.y + 5;
+        camera.lookAt(car.position);
+
+        // Animate AI Tricker
+        aiTricker.position.z += 0.1 * Math.sin(Date.now() * 0.002); // simple oscillation
+        aiTricker.position.x = 2 * Math.sin(Date.now() * 0.001); // moving left-right
+    }
+
+    renderer.render(scene, camera);
+}
+
+animate();
